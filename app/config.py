@@ -28,7 +28,19 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str | None = None
     GOOGLE_CLIENT_SECRET: str | None = None
     SECRET_KEY: str = "change-this-secret-key-in-production"  # For session signing
-    BASE_URL: str = "http://localhost:8000"  # Base URL for OAuth redirects
+    BASE_URL: str = "http://localhost:8000"  # Base URL for OAuth redirects (overridden by env var)
+    
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # Handle Railway's RAILWAY_PUBLIC_DOMAIN or custom BASE_URL
+        railway_domain = os.getenv("RAILWAY_PUBLIC_DOMAIN")
+        custom_base_url = os.getenv("BASE_URL")
+        
+        if railway_domain:
+            # Railway provides domain without protocol
+            self.BASE_URL = f"https://{railway_domain}" if not railway_domain.startswith("http") else railway_domain
+        elif custom_base_url:
+            self.BASE_URL = custom_base_url
 
 
 # Create singleton settings instance
