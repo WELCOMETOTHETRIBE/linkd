@@ -6,6 +6,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.db.session import init_db
 from app.web import routes
 from app.web import linkedin_auth_routes
+from app.web import auth_routes
 from app.config import settings
 
 # Configure logging
@@ -29,6 +30,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory="app/web/static"), name="static")
 
 # Include routes
+app.include_router(auth_routes.router)  # Google OAuth for dashboard login
 app.include_router(routes.router)
 app.include_router(linkedin_auth_routes.router)
 
