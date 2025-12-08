@@ -113,6 +113,7 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
                 current_url = page.url
                 logger.info(f"Current URL after login: {current_url}")
                 
+                # Check for various failure scenarios
                 if "linkedin.com/login" in current_url:
                     # Still on login page - login may have failed
                     page_text = await page.evaluate("() => document.body.innerText")
@@ -121,11 +122,24 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
                             "success": False,
                             "error": "LinkedIn login failed - incorrect username or password"
                         }
+                    elif "challenge" in current_url or "checkpoint" in current_url or "verification" in page_text.lower():
+                        return {
+                            "success": False,
+                            "error": "LinkedIn requires two-factor authentication (2FA). Automated login cannot bypass 2FA. Please either:\n1. Temporarily disable 2FA on your LinkedIn account\n2. Log in manually and export your browser cookies\n3. Use LinkedIn's 'Remember this device' feature after logging in once"
+                        }
                     else:
                         return {
                             "success": False,
-                            "error": "LinkedIn login failed - please check credentials"
+                            "error": "LinkedIn login failed - please check credentials or account security settings"
                         }
+                
+                # Check for 2FA/challenge pages even if not on login page
+                if "challenge" in current_url or "checkpoint" in current_url:
+                    page_text = await page.evaluate("() => document.body.innerText")
+                    return {
+                        "success": False,
+                        "error": "LinkedIn requires two-factor authentication (2FA). Automated login cannot bypass 2FA. Please either:\n1. Temporarily disable 2FA on your LinkedIn account\n2. Log in manually and export your browser cookies\n3. Use LinkedIn's 'Remember this device' feature after logging in once"
+                    }
                 
                 # Get cookies from the authenticated session
                 cookies = await page.context.cookies()

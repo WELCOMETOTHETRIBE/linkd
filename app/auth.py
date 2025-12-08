@@ -145,10 +145,49 @@ async def _login_with_email_password(page: Page) -> None:
     current_url = page.url
     if "challenge" in current_url or "checkpoint" in current_url:
         logger.warning("LinkedIn is requesting additional verification (2FA/challenge)")
-        # Wait for manual intervention or handle automatically if possible
-        await page.wait_for_timeout(5000)
-        # You might want to raise an exception here or handle 2FA
-        raise Exception("LinkedIn requires additional verification (2FA). Please handle manually or configure 2FA bypass.")
+        logger.warning(f"Current URL: {current_url}")
+        
+        # Check if we can detect what type of challenge it is
+        try:
+            page_text = await page.evaluate("() => document.body.innerText")
+            logger.info(f"Page content preview: {page_text[:500]}")
+            
+            # Check for common 2FA patterns
+            if "verification code" in page_text.lower() or "enter code" in page_text.lower():
+                logger.warning("LinkedIn is requesting a verification code (2FA)")
+                raise Exception(
+                    "LinkedIn requires two-factor authentication (2FA). "
+                    "To use automated login, you have two options:\n"
+                    "1. Temporarily disable 2FA on your LinkedIn account (not recommended for security)\n"
+                    "2. Use LinkedIn's 'Remember this device' feature after logging in manually once\n"
+                    "3. Export cookies from a browser session where you're already logged in"
+                )
+            elif "verify" in page_text.lower() or "security" in page_text.lower():
+                logger.warning("LinkedIn is requesting security verification")
+                raise Exception(
+                    "LinkedIn is requesting additional security verification. "
+                    "This may be due to:\n"
+                    "- New login location/device\n"
+                    "- Suspicious activity detection\n"
+                    "- Account security settings\n\n"
+                    "Please log in manually through a browser first, then export your session cookies."
+                )
+            else:
+                raise Exception(
+                    "LinkedIn is requesting additional verification. "
+                    "Please check your LinkedIn account settings or log in manually first."
+                )
+        except Exception as e:
+            # Re-raise if it's already our custom exception
+            if "LinkedIn" in str(e):
+                raise
+            # Otherwise, provide generic error
+            raise Exception(
+                "LinkedIn requires additional verification (2FA/challenge). "
+                "Automated login cannot bypass LinkedIn's security measures. "
+                "Please log in manually through a browser and export your session cookies, "
+                "or temporarily disable 2FA on your LinkedIn account."
+            ) from e
 
 
 async def _login_with_google(page: Page) -> None:
