@@ -1,0 +1,34 @@
+# Nixpacks configuration for Railway
+# This ensures Playwright has the necessary system libraries
+
+[phases.setup]
+nixPkgs = [
+  "python311",
+  "pip"
+]
+
+# Add system libraries that Playwright Chromium needs
+[phases.install]
+nixPkgs = [
+  "glib",
+  "nss",
+  "nspr",
+  "dbus",
+  "atk",
+  "at-spi2-atk",
+  "cups",
+  "libdrm",
+  "libxcb",
+  "libxkbcommon",
+  "libX11",
+  "libxcomposite",
+  "libxdamage",
+  "libxext",
+  "libxfixes",
+  "libxrandr",
+  "mesa",
+  "pango",
+  "cairo",
+  "alsa-lib"
+]
+

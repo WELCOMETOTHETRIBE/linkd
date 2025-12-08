@@ -65,33 +65,11 @@ async def startup_event():
             else:
                 logging.error(f"Failed to install Playwright browsers: {install_result.stderr}")
             
-            # Install system dependencies
-            logging.info("Installing Playwright system dependencies...")
-            deps_result = subprocess.run(
-                [sys.executable, "-m", "playwright", "install-deps", "chromium"],
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
-            if deps_result.returncode == 0:
-                logging.info("Playwright system dependencies installed successfully")
-            else:
-                logging.warning(f"Failed to install Playwright system dependencies: {deps_result.stderr}")
-                logging.warning("Browser operations may fail without system dependencies")
+            # Note: System dependencies should be provided by Railway's Nixpacks environment
+            # playwright install-deps uses apt-get which doesn't work in Nix environments
+            logging.info("Playwright browsers installed. System dependencies should be provided by Railway's Nixpacks.")
         else:
             logging.info("Playwright browsers already installed")
-            # Still try to install deps in case they're missing
-            logging.info("Checking Playwright system dependencies...")
-            deps_result = subprocess.run(
-                [sys.executable, "-m", "playwright", "install-deps", "chromium"],
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
-            if deps_result.returncode == 0:
-                logging.info("Playwright system dependencies verified")
-            else:
-                logging.warning(f"System dependencies check failed: {deps_result.stderr}")
     except Exception as e:
         logging.warning(f"Could not verify/install Playwright browsers: {e}")
         logging.warning("The app will continue, but browser operations may fail")
