@@ -2,6 +2,7 @@
 import json
 import logging
 import asyncio
+import os
 from fastapi import APIRouter, Request, HTTPException, BackgroundTasks, Query, Form
 from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -25,6 +26,9 @@ async def linkedin_connect_page(request: Request):
         import secrets
         request.session["session_id"] = secrets.token_urlsafe(16)
     
+    # Check if we're in a server environment
+    is_server_env = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("DYNO") or os.getenv("PORT"))
+    
     # Check session cookies first
     linkedin_connected = bool(request.session.get("linkedin_cookies"))
     
@@ -43,7 +47,8 @@ async def linkedin_connect_page(request: Request):
     
     return templates.TemplateResponse("linkedin_connect.html", {
         "request": request,
-        "linkedin_connected": linkedin_connected
+        "linkedin_connected": linkedin_connected,
+        "is_server_env": is_server_env
     })
 
 
@@ -67,6 +72,19 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
         """Run LinkedIn authentication in background"""
         try:
             logger.info("Starting LinkedIn authentication with Google OAuth")
+            
+            # Check if we're in a server environment (Railway, Docker, etc.)
+            # In these environments, we can't use non-headless mode
+            is_server_env = os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("DYNO") or os.getenv("PORT")
+            
+            if is_server_env:
+                # On Railway/server, we can't use interactive browser
+                # Return an error explaining this limitation
+                logger.warning("LinkedIn connection via browser not available on server environment")
+                return {
+                    "success": False,
+                    "error": "LinkedIn browser-based authentication is not available on server environments. Please use email/password credentials or connect LinkedIn locally and export cookies."
+                }
             
             # Open browser in non-headless mode so user can interact
             # Note: This requires the server to have display access (X11 on Linux, or run locally)
