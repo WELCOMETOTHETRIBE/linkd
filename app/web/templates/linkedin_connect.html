@@ -42,77 +42,63 @@
         <div id="disconnectMessage" class="hidden mt-2 p-2 rounded text-sm"></div>
         {% else %}
         <div class="space-y-4">
-            {% if is_server_env %}
+            {% if not has_credentials %}
             <div class="bg-yellow-50 border border-yellow-200 rounded p-4 mb-4">
                 <p class="text-sm text-yellow-800 mb-2">
-                    <strong>⚠️ Server Environment Detected:</strong>
+                    <strong>⚠️ LinkedIn Credentials Not Configured:</strong>
                 </p>
                 <p class="text-xs text-yellow-700 mb-2">
-                    Browser-based LinkedIn authentication is not available on server environments (Railway, Docker, etc.) 
-                    because there's no display server for interactive browsers.
-                </p>
-                <p class="text-xs text-yellow-700 mb-2">
-                    <strong>Alternative Options:</strong>
+                    Please set the following environment variables in Railway:
                 </p>
                 <ul class="text-xs text-yellow-700 list-disc list-inside space-y-1">
-                    <li>Set <code class="bg-yellow-100 px-1 rounded">INTERNAL_SITE_USERNAME</code> and <code class="bg-yellow-100 px-1 rounded">INTERNAL_SITE_PASSWORD</code> environment variables</li>
-                    <li>Connect LinkedIn locally and export cookies, then import them</li>
-                    <li>Use the direct URL scraping feature which works with stored cookies</li>
+                    <li><code class="bg-yellow-100 px-1 rounded">INTERNAL_SITE_USERNAME</code> - Your LinkedIn email</li>
+                    <li><code class="bg-yellow-100 px-1 rounded">INTERNAL_SITE_PASSWORD</code> - Your LinkedIn password</li>
                 </ul>
             </div>
             {% endif %}
-            <div class="bg-blue-50 border border-blue-200 rounded p-4">
+            
+            {% if has_credentials %}
+            <div class="bg-blue-50 border border-blue-200 rounded p-4 mb-4">
                 <p class="text-sm text-blue-800 mb-2">
-                    <strong>Connect via Google OAuth:</strong>
+                    <strong>Connect LinkedIn:</strong>
                 </p>
-                <ol class="list-decimal list-inside text-sm text-blue-800 space-y-1">
-                    <li>Click the button below to start authentication</li>
-                    <li>A browser window will open to LinkedIn login</li>
-                    <li>Click "Continue with Google" on LinkedIn (or sign in manually)</li>
-                    <li>Complete Google OAuth in the browser</li>
-                    <li>Wait for the page to return to LinkedIn</li>
-                    <li>Your LinkedIn session will be saved automatically</li>
-                </ol>
+                <p class="text-xs text-blue-700 mb-2">
+                    Click the button below to authenticate using your configured LinkedIn credentials.
+                    The connection will be established automatically using a headless browser.
+                </p>
             </div>
+            {% endif %}
             
             <div>
                 <form method="POST" action="/linkedin/connect/start" id="connectForm">
                     <button
                         type="submit"
                         id="connectButton"
-                        {% if is_server_env %}disabled title="Not available on server environments"{% endif %}
+                        {% if not has_credentials %}disabled title="LinkedIn credentials not configured"{% endif %}
                         class="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <svg class="w-5 h-5 mr-2" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
                         </svg>
-                        <span id="buttonText">Connect LinkedIn with Google</span>
+                        <span id="buttonText">Connect LinkedIn</span>
                     </button>
                 </form>
             </div>
             
             <div id="statusMessage" class="hidden mt-4 p-4 rounded"></div>
             
-            <div class="mt-4">
-                <button
-                    type="button"
-                    id="confirmButton"
-                    onclick="confirmConnection()"
-                    class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50"
-                >
-                    I've Completed Authentication - Confirm Connection
-                </button>
-            </div>
             
+            {% if has_credentials %}
             <div class="mt-6 p-4 bg-gray-50 rounded">
                 <p class="text-xs text-gray-600 mb-2">
-                    <strong>Note:</strong> A browser window will open. If you don't see a "Continue with Google" button, 
-                    you can manually sign in to LinkedIn. The system will detect when you're logged in.
+                    <strong>Note:</strong> Authentication happens automatically using your configured credentials.
+                    No browser window will open - this works in server environments like Railway.
                 </p>
                 <p class="text-xs text-gray-600">
-                    After completing authentication, wait a few seconds and refresh this page to see the connection status.
+                    After clicking "Connect LinkedIn", wait a few seconds for the connection to complete.
                 </p>
             </div>
+            {% endif %}
         </div>
         {% endif %}
     </div>
@@ -126,10 +112,10 @@ document.getElementById('connectForm')?.addEventListener('submit', async functio
     const buttonText = document.getElementById('buttonText');
     
     statusDiv.classList.remove('hidden');
-    statusDiv.className = 'mt-4 p-4 rounded bg-blue-50 border border-blue-200';
-    statusDiv.innerHTML = '<p class="text-sm text-blue-800">Starting authentication... A browser window will open. This may take 1-2 minutes.</p>';
-    connectButton.disabled = true;
-    buttonText.textContent = 'Connecting...';
+            statusDiv.className = 'mt-4 p-4 rounded bg-blue-50 border border-blue-200';
+            statusDiv.innerHTML = '<p class="text-sm text-blue-800">Starting authentication... This may take 10-30 seconds.</p>';
+            connectButton.disabled = true;
+            buttonText.textContent = 'Connecting...';
     
     try {
         const response = await fetch('/linkedin/connect/start', {
@@ -147,9 +133,9 @@ document.getElementById('connectForm')?.addEventListener('submit', async functio
             setTimeout(() => window.location.reload(), 2000);
         } else {
             statusDiv.className = 'mt-4 p-4 rounded bg-yellow-50 border border-yellow-200';
-            statusDiv.innerHTML = '<p class="text-sm text-yellow-800"><strong>Note:</strong> ' + (data.error || 'Authentication in progress. Please complete the OAuth flow in the browser window, then refresh this page.') + '</p>';
+            statusDiv.innerHTML = '<p class="text-sm text-yellow-800"><strong>Note:</strong> ' + (data.error || 'Authentication in progress. Please wait...') + '</p>';
             connectButton.disabled = false;
-            buttonText.textContent = 'Connect LinkedIn with Google';
+            buttonText.textContent = 'Connect LinkedIn';
             
             // Poll for connection status
             const checkStatus = setInterval(async () => {
@@ -174,7 +160,7 @@ document.getElementById('connectForm')?.addEventListener('submit', async functio
         statusDiv.className = 'mt-4 p-4 rounded bg-red-50 border border-red-200';
         statusDiv.innerHTML = '<p class="text-sm text-red-800">Error: ' + error.message + '</p>';
         connectButton.disabled = false;
-        buttonText.textContent = 'Connect LinkedIn with Google';
+        buttonText.textContent = 'Connect LinkedIn';
     }
 });
 

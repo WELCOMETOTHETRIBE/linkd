@@ -1,4 +1,4 @@
-"""LinkedIn Google OAuth authentication via embedded browser"""
+"""LinkedIn authentication using credentials from environment variables"""
 import json
 import logging
 import asyncio
@@ -20,7 +20,7 @@ _active_connections = {}
 
 @router.get("/linkedin/connect")
 async def linkedin_connect_page(request: Request):
-    """Page to connect LinkedIn via Google OAuth"""
+    """Page to connect LinkedIn using credentials"""
     # Ensure session_id exists
     if not request.session.get("session_id"):
         import secrets
@@ -28,6 +28,9 @@ async def linkedin_connect_page(request: Request):
     
     # Check if we're in a server environment
     is_server_env = bool(os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("DYNO") or os.getenv("PORT"))
+    
+    # Check if credentials are configured
+    has_credentials = bool(settings.INTERNAL_SITE_USERNAME and settings.INTERNAL_SITE_PASSWORD)
     
     # Check session cookies first
     linkedin_connected = bool(request.session.get("linkedin_cookies"))
@@ -48,15 +51,15 @@ async def linkedin_connect_page(request: Request):
     return templates.TemplateResponse("linkedin_connect.html", {
         "request": request,
         "linkedin_connected": linkedin_connected,
-        "is_server_env": is_server_env
+        "is_server_env": is_server_env,
+        "has_credentials": has_credentials
     })
 
 
 @router.post("/linkedin/connect/start")
 async def start_linkedin_connection(request: Request, background_tasks: BackgroundTasks):
     """
-    Start LinkedIn connection process using Google OAuth.
-    Opens a browser window for user to authenticate via Google.
+    Start LinkedIn connection process using credentials from environment variables.
     """
     # Generate or get session ID - MUST save to session immediately
     if not request.session.get("session_id"):
@@ -68,213 +71,58 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
         session_id = request.session.get("session_id")
         logger.info(f"Using existing session_id: {session_id}")
     
+    # Check if credentials are available
+    if not settings.INTERNAL_SITE_USERNAME or not settings.INTERNAL_SITE_PASSWORD:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": "LinkedIn credentials not configured. Please set INTERNAL_SITE_USERNAME and INTERNAL_SITE_PASSWORD in Railway environment variables."
+            }
+        )
+    
     async def authenticate_linkedin():
-        """Run LinkedIn authentication in background"""
+        """Run LinkedIn authentication using credentials"""
         try:
-            logger.info("Starting LinkedIn authentication with Google OAuth")
+            logger.info("Starting LinkedIn authentication with credentials")
             
-            # Check if we're in a server environment (Railway, Docker, etc.)
-            # In these environments, we can't use non-headless mode
-            is_server_env = os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("DYNO") or os.getenv("PORT")
-            
-            if is_server_env:
-                # On Railway/server, we can't use interactive browser
-                # Return an error explaining this limitation
-                logger.warning("LinkedIn connection via browser not available on server environment")
-                return {
-                    "success": False,
-                    "error": "LinkedIn browser-based authentication is not available on server environments. Please use email/password credentials or connect LinkedIn locally and export cookies."
-                }
-            
-            # Open browser in non-headless mode so user can interact
-            # Note: This requires the server to have display access (X11 on Linux, or run locally)
-            async with get_page(settings.BROWSER, headless=False) as page:
-                # Navigate to LinkedIn login
-                await page.goto("https://www.linkedin.com/login", wait_until="networkidle")
-                await page.wait_for_timeout(2000)
+            # Use headless browser (works on Railway)
+            async with get_page(settings.BROWSER, headless=True) as page:
+                # Use the login function from app.auth
+                from app.auth import login as linkedin_login
+                await linkedin_login(page, cookies=None)
                 
-                logger.info("Looking for Google login button on LinkedIn")
+                # Wait a bit to ensure login is complete
+                await page.wait_for_timeout(3000)
                 
-                # Take a screenshot for debugging
-                try:
-                    await page.screenshot(path="linkedin_login_page.png")
-                    logger.info("Screenshot saved to linkedin_login_page.png")
-                except:
-                    pass
+                # Verify we're logged in
+                current_url = page.url
+                logger.info(f"Current URL after login: {current_url}")
                 
-                # Look for "Continue with Google" button - try multiple strategies
-                google_button = None
-                
-                # Strategy 1: Common selectors
-                selectors = [
-                    "button:has-text('Continue with Google')",
-                    "button:has-text('Sign in with Google')",
-                    "button:has-text('Google')",
-                    "a:has-text('Continue with Google')",
-                    "a:has-text('Sign in with Google')",
-                    "a:has-text('Google')",
-                    "[data-tracking-control-name*='google']",
-                    "[data-tracking-control-name*='Google']",
-                    "button[aria-label*='Google']",
-                    "button[aria-label*='google']",
-                    ".google-sign-in",
-                    "#google-signin",
-                    "[href*='google']",
-                    "[onclick*='google']"
-                ]
-                
-                for selector in selectors:
-                    try:
-                        elements = await page.query_selector_all(selector)
-                        if elements:
-                            google_button = elements[0]
-                            logger.info(f"Found Google button with selector: {selector}")
-                            break
-                    except:
-                        continue
-                
-                # Strategy 2: Search all buttons/links for Google text
-                if not google_button:
-                    logger.info("Trying text-based search for Google button...")
-                    all_buttons = await page.query_selector_all("button, a, div[role='button']")
-                    for btn in all_buttons:
-                        try:
-                            text = await btn.inner_text()
-                            if text and ("google" in text.lower() or "Continue with" in text):
-                                # Check if it's actually a Google button
-                                aria_label = await btn.get_attribute("aria-label") or ""
-                                if "google" in text.lower() or "google" in aria_label.lower():
-                                    google_button = btn
-                                    logger.info(f"Found Google button by text: {text[:50]}")
-                                    break
-                        except:
-                            continue
-                
-                # Strategy 3: Look for Google icon/image
-                if not google_button:
-                    logger.info("Trying to find Google button by image/icon...")
-                    try:
-                        google_icons = await page.query_selector_all("img[alt*='Google'], img[src*='google'], svg[aria-label*='Google']")
-                        if google_icons:
-                            # Find parent button/link
-                            for icon in google_icons:
-                                parent = await icon.evaluate_handle("el => el.closest('button, a, div[role=\"button\"]')")
-                                if parent:
-                                    google_button = parent
-                                    logger.info("Found Google button via icon")
-                                    break
-                    except:
-                        pass
-                
-                if google_button:
-                    logger.info("Clicking Google login button...")
-                    try:
-                        await google_button.click()
-                    except:
-                        # Try JavaScript click as fallback
-                        await google_button.evaluate("el => el.click()")
-                    await page.wait_for_timeout(3000)
-                    
-                    # Wait for Google OAuth page or check if already redirected
-                    logger.info("Waiting for Google OAuth page...")
-                    current_url = page.url
-                    
-                    # Check if we're already on Google OAuth
-                    if "accounts.google.com" in current_url:
-                        logger.info("Already on Google OAuth page")
+                if "linkedin.com/login" in current_url:
+                    # Still on login page - login may have failed
+                    page_text = await page.evaluate("() => document.body.innerText")
+                    if "incorrect" in page_text.lower() or "invalid" in page_text.lower():
+                        return {
+                            "success": False,
+                            "error": "LinkedIn login failed - incorrect username or password"
+                        }
                     else:
-                        # Wait for redirect to Google
-                        try:
-                            await page.wait_for_url("**/accounts.google.com/**", timeout=15000)
-                            logger.info("Redirected to Google OAuth")
-                        except:
-                            # Maybe already redirected or button didn't work
-                            current_url = page.url
-                            logger.info(f"Current URL after click: {current_url}")
-                            if "accounts.google.com" not in current_url:
-                                # User might need to manually click - wait a bit and check again
-                                await page.wait_for_timeout(5000)
-                                current_url = page.url
-                                if "accounts.google.com" not in current_url:
-                                    logger.warning("Did not redirect to Google OAuth. User may need to click manually.")
-                                    # Continue anyway - user can complete manually
-                    
-                    # Wait for user to complete Google OAuth and return to LinkedIn
-                    logger.info("Waiting for user to complete Google OAuth and return to LinkedIn...")
-                    logger.info("Please complete the Google OAuth flow in the browser window.")
-                    
-                    # Wait up to 5 minutes for return to LinkedIn
-                    try:
-                        await page.wait_for_url("**/linkedin.com/**", timeout=300000)  # 5 minutes
-                    except:
-                        # Check current URL - maybe already on LinkedIn
-                        current_url = page.url
-                        if "linkedin.com" in current_url:
-                            logger.info(f"Already on LinkedIn: {current_url}")
-                        else:
-                            logger.warning(f"Timeout waiting for LinkedIn redirect. Current URL: {current_url}")
-                    
-                    # Wait a bit more for LinkedIn to fully load
-                    await page.wait_for_timeout(5000)
-                    
-                    # Check if logged in - try multiple indicators
-                    current_url = page.url
-                    logger.info(f"Final URL check: {current_url}")
-                    
-                    # Check for logged-in indicators
-                    logged_in = False
-                    logged_in_urls = ["linkedin.com/feed", "linkedin.com/in", "linkedin.com/mynetwork", "linkedin.com/messaging"]
-                    for url_part in logged_in_urls:
-                        if url_part in current_url:
-                            logged_in = True
-                            break
-                    
-                    # Also check for logged-in UI elements
-                    if not logged_in:
-                        try:
-                            await page.wait_for_selector("nav.global-nav, [data-test-id='nav'], .global-nav__me", timeout=3000)
-                            logged_in = True
-                        except:
-                            pass
-                    
-                    if logged_in:
-                        # Save cookies/session
-                        cookies = await page.context.cookies()
-                        cookies_json = json.dumps(cookies)
-                        
-                        # Store cookies
-                        from app.db.linkedin_session import save_linkedin_session
-                        save_linkedin_session(session_id, cookies)
-                        
-                        logger.info(f"LinkedIn authentication successful! Saved {len(cookies)} cookies")
-                        return {"success": True, "cookies_count": len(cookies), "session_id": session_id}
-                    else:
-                        logger.warning(f"Authentication may have failed. Current URL: {current_url}")
-                        # Still try to save cookies - might be logged in but URL is different
-                        cookies = await page.context.cookies()
-                        if cookies and len(cookies) > 5:  # LinkedIn usually has many cookies when logged in
-                            from app.db.linkedin_session import save_linkedin_session
-                            save_linkedin_session(session_id, cookies)
-                            logger.info(f"Saved {len(cookies)} cookies even though URL check failed")
-                            return {"success": True, "cookies_count": len(cookies), "session_id": session_id, "warning": "URL check inconclusive but cookies saved"}
-                        return {"success": False, "error": f"Did not reach LinkedIn feed after OAuth. Current URL: {current_url}"}
-                        
-                else:
-                    logger.warning("Google login button not found on LinkedIn page")
-                    # Still try to wait - user might manually navigate
-                    logger.info("Waiting 30 seconds for user to manually complete authentication...")
-                    await page.wait_for_timeout(30000)
-                    
-                    # Check if user manually logged in
-                    current_url = page.url
-                    if "linkedin.com/feed" in current_url or "linkedin.com/in" in current_url or "linkedin.com/mynetwork" in current_url:
-                        cookies = await page.context.cookies()
-                        from app.db.linkedin_session import save_linkedin_session
-                        save_linkedin_session(session_id, cookies)
-                        logger.info(f"User manually logged in! Saved {len(cookies)} cookies")
-                        return {"success": True, "cookies_count": len(cookies), "session_id": session_id}
-                    
-                    return {"success": False, "error": "Google login button not found. Please manually navigate to LinkedIn and sign in, then try again."}
+                        return {
+                            "success": False,
+                            "error": "LinkedIn login failed - please check credentials"
+                        }
+                
+                # Get cookies from the authenticated session
+                cookies = await page.context.cookies()
+                logger.info(f"Retrieved {len(cookies)} cookies from authenticated session")
+                
+                # Store cookies
+                from app.db.linkedin_session import save_linkedin_session
+                save_linkedin_session(session_id, cookies)
+                
+                logger.info(f"LinkedIn authentication successful! Saved {len(cookies)} cookies")
+                return {"success": True, "cookies_count": len(cookies), "session_id": session_id}
                     
         except Exception as e:
             logger.error(f"LinkedIn authentication error: {e}")
@@ -329,7 +177,7 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
                 content={
                     "success": False,
                     "error": task_result.get("error", "Authentication failed"),
-                    "instructions": "If you completed the OAuth flow, click 'Confirm Connection' button below"
+                    "instructions": "Please check your LinkedIn credentials and try again"
                 }
             )
     except Exception as e:
