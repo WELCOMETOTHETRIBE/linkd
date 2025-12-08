@@ -81,13 +81,28 @@ async def login_page(request: Request):
 @router.get("/auth/google/status")
 async def google_auth_status():
     """Debug endpoint to check Google OAuth configuration"""
+    # Try to register OAuth if credentials exist
+    oauth_registered = register_google_oauth()
+    
+    # Check if OAuth client exists
+    has_oauth_client = False
+    try:
+        if hasattr(oauth, '_clients') and 'google' in oauth._clients:
+            has_oauth_client = True
+        elif hasattr(oauth, 'google'):
+            has_oauth_client = True
+    except:
+        pass
+    
     return JSONResponse(content={
         "google_enabled": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
         "has_client_id": bool(settings.GOOGLE_CLIENT_ID),
         "has_client_secret": bool(settings.GOOGLE_CLIENT_SECRET),
-        "client_id_preview": settings.GOOGLE_CLIENT_ID[:20] + "..." if settings.GOOGLE_CLIENT_ID else None,
+        "client_id_preview": settings.GOOGLE_CLIENT_ID[:30] + "..." if settings.GOOGLE_CLIENT_ID and len(settings.GOOGLE_CLIENT_ID) > 30 else settings.GOOGLE_CLIENT_ID,
         "base_url": settings.BASE_URL,
-        "oauth_registered": 'google' in oauth._clients if hasattr(oauth, '_clients') else False
+        "oauth_registered": oauth_registered,
+        "has_oauth_client": has_oauth_client,
+        "redirect_uri": f"{settings.BASE_URL}/auth/google/callback"
     })
 
 
