@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y \
     libatk-bridge2.0-0 \
     libatk1.0-0 \
     libatspi2.0-0 \
+    libcairo2 \
     libcups2 \
     libdbus-1-3 \
     libdrm2 \
@@ -20,6 +21,7 @@ RUN apt-get update && apt-get install -y \
     libglib2.0-0 \
     libnspr4 \
     libnss3 \
+    libpango-1.0-0 \
     libx11-6 \
     libx11-xcb1 \
     libxcb1 \
