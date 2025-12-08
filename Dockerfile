@@ -43,5 +43,6 @@ RUN playwright install chromium
 COPY . .
 
 # Start the application (PORT is provided by Railway as environment variable)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "${PORT:-8000}"]
+# Use shell form to allow variable expansion
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
 
