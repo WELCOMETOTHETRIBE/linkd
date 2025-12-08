@@ -1,7 +1,7 @@
 """Google OAuth authentication routes"""
 import secrets
 from fastapi import APIRouter, Request, HTTPException
-from fastapi.responses import RedirectResponse, HTMLResponse
+from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from app.config import settings
@@ -17,15 +17,21 @@ oauth = OAuth()
 
 # Register Google OAuth
 if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
-    oauth.register(
-        name='google',
-        client_id=settings.GOOGLE_CLIENT_ID,
-        client_secret=settings.GOOGLE_CLIENT_SECRET,
-        server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
-        client_kwargs={
-            'scope': 'openid email profile'
-        }
-    )
+    try:
+        oauth.register(
+            name='google',
+            client_id=settings.GOOGLE_CLIENT_ID,
+            client_secret=settings.GOOGLE_CLIENT_SECRET,
+            server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+            client_kwargs={
+                'scope': 'openid email profile'
+            }
+        )
+        logger.info("Google OAuth registered successfully")
+    except Exception as e:
+        logger.error(f"Failed to register Google OAuth: {e}")
+else:
+    logger.warning(f"Google OAuth not configured - GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}, GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -36,10 +42,33 @@ async def login_page(request: Request):
         return RedirectResponse(url="/", status_code=303)
     
     error = request.query_params.get("error")
+    google_enabled = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
+    
+    # Log for debugging
+    logger.info(f"Login page - Google OAuth enabled: {google_enabled}")
+    logger.info(f"  GOOGLE_CLIENT_ID set: {bool(settings.GOOGLE_CLIENT_ID)}")
+    logger.info(f"  GOOGLE_CLIENT_SECRET set: {bool(settings.GOOGLE_CLIENT_SECRET)}")
+    if settings.GOOGLE_CLIENT_ID:
+        logger.info(f"  GOOGLE_CLIENT_ID preview: {settings.GOOGLE_CLIENT_ID[:20]}...")
+    
     return templates.TemplateResponse("login.html", {
         "request": request,
         "error": error,
-        "google_enabled": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
+        "google_enabled": google_enabled,
+        "base_url": settings.BASE_URL
+    })
+
+
+@router.get("/auth/google/status")
+async def google_auth_status():
+    """Debug endpoint to check Google OAuth configuration"""
+    return JSONResponse(content={
+        "google_enabled": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
+        "has_client_id": bool(settings.GOOGLE_CLIENT_ID),
+        "has_client_secret": bool(settings.GOOGLE_CLIENT_SECRET),
+        "client_id_preview": settings.GOOGLE_CLIENT_ID[:20] + "..." if settings.GOOGLE_CLIENT_ID else None,
+        "base_url": settings.BASE_URL,
+        "oauth_registered": 'google' in oauth._clients if hasattr(oauth, '_clients') else False
     })
 
 
@@ -47,9 +76,12 @@ async def login_page(request: Request):
 async def google_login(request: Request):
     """Initiate Google OAuth login"""
     if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
+        logger.error("Google OAuth not configured - missing credentials")
+        logger.error(f"  GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}")
+        logger.error(f"  GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
         raise HTTPException(
             status_code=500,
-            detail="Google OAuth not configured. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env"
+            detail="Google OAuth not configured. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Railway environment variables."
         )
     
     # Construct redirect URI - use request base URL if available, otherwise use settings
@@ -71,6 +103,8 @@ async def google_login(request: Request):
         return redirect_response
     except Exception as e:
         logger.error(f"Error initiating Google OAuth: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
         return RedirectResponse(
             url=f"/login?error=oauth_init_failed",
             status_code=303
@@ -138,4 +172,3 @@ async def logout(request: Request):
     """Logout user"""
     request.session.clear()
     return RedirectResponse(url="/login", status_code=303)
-
