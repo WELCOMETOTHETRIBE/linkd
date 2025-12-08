@@ -26,17 +26,52 @@ LinkedIn requires two-factor authentication (2FA) for security, which prevents a
 
 **Note**: This may still require 2FA occasionally, especially from new IP addresses.
 
-### Option 3: Export Browser Cookies (Advanced)
+### Option 3: Export and Import Browser Cookies (Recommended for 2FA)
 
 If you're already logged into LinkedIn in a browser:
 
-1. Use browser extensions to export cookies (e.g., "Cookie-Editor" for Chrome/Firefox)
-2. Export cookies for `linkedin.com`
-3. Import them into the app (this feature would need to be implemented)
+1. **Export cookies from your browser:**
+   - Install a cookie export extension (e.g., "Cookie-Editor" for Chrome/Firefox)
+   - Log in to LinkedIn in your browser
+   - Click the extension icon → Export → Select "JSON" format
+   - Copy the exported JSON
 
-### Option 4: Use LinkedIn Session Cookies
+   **OR use Developer Tools:**
+   - Open Developer Tools (F12)
+   - Go to Application tab → Cookies → `https://www.linkedin.com`
+   - Copy cookies manually or use a cookie export extension
 
-If you have an active LinkedIn session in your browser, you can extract the cookies and use them. However, cookies expire, so this is a temporary solution.
+2. **Import cookies into the app:**
+   - Go to `/linkedin/connect` page
+   - Scroll down to "Alternative: Import Cookies" section
+   - Paste your exported cookies JSON into the textarea
+   - Click "Import Cookies"
+   - The app will validate and save your cookies
+
+**Important cookies to include:**
+- `li_at` - Authentication token (most important)
+- `JSESSIONID` - Session ID
+- `bcookie`, `bscookie` - Browser cookies
+
+**Cookie format example:**
+```json
+[
+  {
+    "name": "li_at",
+    "value": "your-cookie-value",
+    "domain": ".linkedin.com",
+    "path": "/"
+  },
+  {
+    "name": "JSESSIONID",
+    "value": "your-session-id",
+    "domain": ".linkedin.com",
+    "path": "/"
+  }
+]
+```
+
+**Note:** Cookies expire after some time (usually 30-90 days), so you may need to re-export and import them periodically.
 
 ## Why This Happens
 

@@ -367,3 +367,106 @@ async def confirm_linkedin_connection(request: Request):
                 "available_sessions": available_sessions[:5]  # Show first 5 for debugging
             }
         )
+
+
+@router.post("/linkedin/import-cookies")
+async def import_linkedin_cookies(request: Request, cookies_json: str = Form(...)):
+    """
+    Import LinkedIn cookies from exported JSON.
+    This allows users to export cookies from their browser and import them here.
+    """
+    try:
+        import json
+        
+        # Ensure session_id exists
+        if not request.session.get("session_id"):
+            import secrets
+            session_id = secrets.token_urlsafe(16)
+            request.session["session_id"] = session_id
+        else:
+            session_id = request.session.get("session_id")
+        
+        # Parse the JSON cookies
+        try:
+            cookies = json.loads(cookies_json)
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse cookies JSON: {e}")
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": f"Invalid JSON format: {str(e)}"
+                }
+            )
+        
+        # Ensure cookies is a list
+        if not isinstance(cookies, list):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Cookies must be a JSON array. Example: [{\"name\": \"li_at\", \"value\": \"...\", \"domain\": \".linkedin.com\"}]"
+                }
+            )
+        
+        # Validate and normalize cookies
+        valid_cookies = []
+        for cookie in cookies:
+            if not isinstance(cookie, dict):
+                continue
+            
+            # Ensure required fields
+            if "name" not in cookie or "value" not in cookie:
+                logger.warning(f"Skipping invalid cookie: missing name or value")
+                continue
+            
+            # Set defaults for required Playwright fields
+            if "domain" not in cookie:
+                cookie["domain"] = ".linkedin.com"
+            if "path" not in cookie:
+                cookie["path"] = "/"
+            
+            # Ensure sameSite is valid if present
+            if "sameSite" in cookie and cookie["sameSite"] not in ["Strict", "Lax", "None"]:
+                cookie["sameSite"] = "Lax"
+            
+            valid_cookies.append(cookie)
+        
+        if not valid_cookies:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "No valid cookies found. Each cookie must have at least 'name' and 'value' fields."
+                }
+            )
+        
+        # Save to session storage
+        from app.db.linkedin_session import save_linkedin_session
+        save_linkedin_session(session_id, valid_cookies)
+        
+        # Also save to session
+        request.session["linkedin_cookies"] = json.dumps(valid_cookies)
+        request.session["linkedin_connected"] = True
+        request.session["session_id"] = session_id
+        
+        logger.info(f"Imported {len(valid_cookies)} cookies for session_id: {session_id}")
+        
+        return JSONResponse(content={
+            "success": True,
+            "message": f"Successfully imported {len(valid_cookies)} cookies",
+            "cookies_count": len(valid_cookies),
+            "session_id": session_id
+        })
+        
+    except Exception as e:
+        logger.error(f"Error importing cookies: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": f"Failed to import cookies: {str(e)}"
+            }
+        )
