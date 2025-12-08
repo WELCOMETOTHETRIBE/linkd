@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}Home - Candidate Pool Scraper{% endblock %}
+
+{% block content %}
+<div class="px-4 py-6 sm:px-0">
+    {% if not linkedin_connected %}
+    <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+        <p class="text-sm text-yellow-800">
+            <strong>⚠ LinkedIn not connected.</strong> 
+            <a href="/linkedin/connect" class="underline">Connect LinkedIn</a> to create scrape jobs.
+        </p>
+    </div>
+    {% endif %}
+    
+    <div class="bg-white shadow rounded-lg p-6 mb-6">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">Quick PDF Scrape</h2>
+        <p class="text-sm text-gray-600 mb-4">Paste one or more candidate profile URLs (one per line) to generate PDFs</p>
+        <form method="GET" action="/scrape-url" class="space-y-4" id="scrapeForm">
+            <div>
+                <label for="url" class="block text-sm font-medium text-gray-700">Profile URL(s)</label>
+                <textarea
+                    id="url"
+                    name="url"
+                    rows="3"
+                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border"
+                    placeholder="https://www.linkedin.com/in/candidate1&#10;https://www.linkedin.com/in/candidate2"
+                ></textarea>
+                <p class="mt-1 text-xs text-gray-500">
+                    Enter one URL for single scrape, or multiple URLs (one per line) for batch processing
+                </p>
+            </div>
+            <div class="flex gap-2">
+                <button
+                    type="submit"
+                    class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                >
+                    Generate PDF(s)
+                </button>
+                <button
+                    type="button"
+                    onclick="submitAsJson()"
+                    class="inline-flex justify-center py-2 px-4 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50"
+                >
+                    Get JSON Info
+                </button>
+            </div>
+        </form>
+        <script>
+        function submitAsJson() {
+            const urlInput = document.getElementById('url').value.trim();
+            if (!urlInput) return;
+            
+            const urls = urlInput.split('\n').filter(u => u.trim());
+            if (urls.length === 1) {
+                window.location.href = '/scrape-url?url=' + encodeURIComponent(urls[0]) + '&return_pdf=false';
+            } else {
+                window.location.href = '/scrape-url?urls=' + encodeURIComponent(urls.join(',')) + '&return_pdf=false';
+            }
+        }
+        
+        document.getElementById('scrapeForm').addEventListener('submit', function(e) {
+            const urlInput = document.getElementById('url').value.trim();
+            if (!urlInput) {
+                e.preventDefault();
+                return;
+            }
+            
+            const urls = urlInput.split('\n').filter(u => u.trim());
+            if (urls.length > 1) {
+                e.preventDefault();
+                window.location.href = '/scrape-url?urls=' + encodeURIComponent(urls.join(',')) + '&return_pdf=true';
+            }
+        });
+        </script>
+    </div>
+
+    <div class="bg-white shadow rounded-lg p-6 mb-6">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">New Scrape Job</h2>
+        <div class="bg-blue-50 border border-blue-200 rounded p-4 mb-4">
+            <p class="text-sm text-blue-800">
+                <strong>Simple Process:</strong> 
+                <br>• Enter search query → System automatically searches LinkedIn and collects profile URLs
+                <br>• Review URLs → Then optionally scrape profiles to generate PDFs (with delays to respect rate limits)
+            </p>
+        </div>
+        <form method="POST" action="/jobs" class="space-y-4">
+            <div>
+                <label for="query" class="block text-sm font-medium text-gray-700">Search Query</label>
+                <input
+                    type="text"
+                    id="query"
+                    name="query"
+                    required
+                    class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm px-3 py-2 border"
+                    placeholder="e.g., software engineer los angeles"
+                />
+                <p class="mt-1 text-xs text-gray-500">
+                    Tip: Use spaces to combine terms (e.g., "software engineer los angeles"). 
+                    The system will automatically convert "AND" to spaces for LinkedIn.
+                </p>
+            </div>
+            <button
+                type="submit"
+                class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+            >
+                Start Scrape Job
+            </button>
+        </form>
+    </div>
+
+    <div class="bg-white shadow rounded-lg p-6">
+        <h2 class="text-2xl font-bold text-gray-900 mb-4">Recent Jobs</h2>
+        {% if recent_jobs %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Query</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Progress</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for job in recent_jobs %}
+                    <tr>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ job.id }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ job.query }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full
+                                {% if job.status == 'completed' %}bg-green-100 text-green-800
+                                {% elif job.status == 'running' %}bg-blue-100 text-blue-800
+                                {% elif job.status == 'failed' %}bg-red-100 text-red-800
+                                {% else %}bg-gray-100 text-gray-800{% endif %}">
+                                {{ job.status }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {% if job.total_candidates %}
+                                {{ job.processed_candidates }} / {{ job.total_candidates }}
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {{ job.created_at.strftime('%Y-%m-%d %H:%M') if job.created_at else '-' }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <a href="/jobs/{{ job.id }}" class="text-indigo-600 hover:text-indigo-900">View</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-gray-500">No jobs yet. Create your first scrape job above.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+

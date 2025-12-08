@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}{{ candidate.candidate_name }} - Candidate Pool Scraper{% endblock %}
+
+{% block content %}
+<div class="px-4 py-6 sm:px-0">
+    <div class="bg-white shadow rounded-lg p-6">
+        <div class="flex justify-between items-start mb-6">
+            <h2 class="text-2xl font-bold text-gray-900">{{ candidate.candidate_name }}</h2>
+            <div class="flex gap-2">
+                {% if candidate.pdf_path %}
+                <a
+                    href="/candidates/{{ candidate.id }}/pdf"
+                    class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700"
+                >
+                    View PDF
+                </a>
+                {% endif %}
+                {% if candidate.json_path or candidate.pdf_path %}
+                <a
+                    href="{% if candidate.json_path %}/parse-pdf?pdf_path={{ candidate.pdf_path }}{% else %}/candidates/{{ candidate.id }}/parse{% endif %}"
+                    target="_blank"
+                    class="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-green-600 hover:bg-green-700"
+                >
+                    View JSON
+                </a>
+                {% endif %}
+                <a
+                    href="{{ candidate.profile_url }}"
+                    target="_blank"
+                    class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50"
+                >
+                    Open Profile URL
+                </a>
+            </div>
+        </div>
+
+        <dl class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Role</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.role or '-' }}</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Location</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.location or '-' }}</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Email</dt>
+                <dd class="mt-1 text-sm text-gray-900">
+                    {% if candidate.email %}
+                    <a href="mailto:{{ candidate.email }}" class="text-indigo-600 hover:text-indigo-900">{{ candidate.email }}</a>
+                    {% else %}
+                    -
+                    {% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Phone</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.phone or '-' }}</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Profile URL</dt>
+                <dd class="mt-1 text-sm text-gray-900">
+                    <a href="{{ candidate.profile_url }}" target="_blank" class="text-indigo-600 hover:text-indigo-900 break-all">
+                        {{ candidate.profile_url }}
+                    </a>
+                </dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Job ID</dt>
+                <dd class="mt-1 text-sm text-gray-900">
+                    <a href="/jobs/{{ candidate.job_id }}" class="text-indigo-600 hover:text-indigo-900">{{ candidate.job_id }}</a>
+                </dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Search Query</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.search_query }}</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium text-gray-500">Created</dt>
+                <dd class="mt-1 text-sm text-gray-900">
+                    {{ candidate.created_at.strftime('%Y-%m-%d %H:%M:%S') if candidate.created_at else '-' }}
+                </dd>
+            </div>
+            {% if candidate.pdf_path %}
+            <div>
+                <dt class="text-sm font-medium text-gray-500">PDF Path</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.pdf_path }}</dd>
+            </div>
+            {% endif %}
+            {% if candidate.json_path %}
+            <div>
+                <dt class="text-sm font-medium text-gray-500">JSON Path</dt>
+                <dd class="mt-1 text-sm text-gray-900">
+                    <a href="/parse-pdf?pdf_path={{ candidate.pdf_path }}" target="_blank" class="text-indigo-600 hover:text-indigo-900">
+                        {{ candidate.json_path }}
+                    </a>
+                </dd>
+            </div>
+            {% endif %}
+            {% if candidate.html_path %}
+            <div>
+                <dt class="text-sm font-medium text-gray-500">HTML Path</dt>
+                <dd class="mt-1 text-sm text-gray-900">{{ candidate.html_path }}</dd>
+            </div>
+            {% endif %}
+        </dl>
+
+        <div class="mt-8">
+            <dt class="text-sm font-medium text-gray-500 mb-2">Text Content</dt>
+            <dd class="mt-1 text-sm text-gray-900 bg-gray-50 p-4 rounded border max-h-96 overflow-y-auto">
+                <pre class="whitespace-pre-wrap font-sans">{{ candidate.text_content[:5000] }}{% if candidate.text_content|length > 5000 %}... (truncated){% endif %}</pre>
+            </dd>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

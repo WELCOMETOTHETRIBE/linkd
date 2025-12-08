@@ -1,0 +1,2 @@
+"""Candidate Pool Scraper Application"""
+

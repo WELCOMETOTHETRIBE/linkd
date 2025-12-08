@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}Jobs - Candidate Pool Scraper{% endblock %}
+
+{% block content %}
+<div class="px-4 py-6 sm:px-0">
+    <div class="bg-white shadow rounded-lg p-6">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-2xl font-bold text-gray-900">All Jobs</h2>
+            <span id="lastUpdate" class="text-xs text-gray-500"></span>
+        </div>
+        <div id="jobsTableContainer">
+            {% if jobs %}
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Query</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Progress</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Started</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Finished</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200" id="jobsTableBody">
+                        {% for job in jobs %}
+                        <tr data-job-id="{{ job.id }}">
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ job.id }}</td>
+                            <td class="px-6 py-4 text-sm text-gray-500">{{ job.query }}</td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full
+                                    {% if job.status == 'completed' %}bg-green-100 text-green-800
+                                    {% elif job.status == 'phase2_running' %}bg-blue-100 text-blue-800
+                                    {% elif job.status == 'phase1_running' %}bg-yellow-100 text-yellow-800
+                                    {% elif job.status == 'phase1_completed' %}bg-indigo-100 text-indigo-800
+                                    {% elif job.status == 'failed' %}bg-red-100 text-red-800
+                                    {% else %}bg-gray-100 text-gray-800{% endif %}" data-status="{{ job.id }}">
+                                    {{ job.status }}
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500" data-progress="{{ job.id }}">
+                                {% if job.total_candidates %}
+                                    {{ job.processed_candidates }} / {{ job.total_candidates }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                {{ job.created_at.strftime('%Y-%m-%d %H:%M') if job.created_at else '-' }}
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                {{ job.started_at.strftime('%Y-%m-%d %H:%M') if job.started_at else '-' }}
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                {{ job.finished_at.strftime('%Y-%m-%d %H:%M') if job.finished_at else '-' }}
+                            </td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <a href="/jobs/{{ job.id }}" class="text-indigo-600 hover:text-indigo-900">View</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-gray-500">No jobs found.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+// Auto-refresh job list every 5 seconds if any jobs are running
+function hasRunningJobs() {
+    const statusBadges = document.querySelectorAll('[data-status]');
+    for (const badge of statusBadges) {
+        const status = badge.textContent.trim();
+        if (status.includes('running')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function updateLastUpdateTime() {
+    const now = new Date();
+    document.getElementById('lastUpdate').textContent = `Last updated: ${now.toLocaleTimeString()}`;
+}
+
+async function refreshJobsTable() {
+    try {
+        const response = await fetch('/jobs?partial=1');
+        const html = await response.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const newTableBody = doc.querySelector('#jobsTableBody');
+        
+        if (newTableBody) {
+            document.getElementById('jobsTableBody').innerHTML = newTableBody.innerHTML;
+            updateLastUpdateTime();
+        }
+    } catch (error) {
+        console.error('Error refreshing jobs:', error);
+    }
+}
+
+// Initial update time
+updateLastUpdateTime();
+
+// Auto-refresh if jobs are running
+if (hasRunningJobs()) {
+    setInterval(refreshJobsTable, 5000); // Refresh every 5 seconds
+}
+</script>
+{% endblock %}
+
