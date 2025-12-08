@@ -53,18 +53,45 @@ async def startup_event():
         
         if not chromium_path.exists():
             logging.info("Playwright browsers not found. Installing Chromium...")
-            result = subprocess.run(
+            # Install browser binaries
+            install_result = subprocess.run(
                 [sys.executable, "-m", "playwright", "install", "chromium"],
                 capture_output=True,
                 text=True,
                 timeout=300  # 5 minute timeout
             )
-            if result.returncode == 0:
+            if install_result.returncode == 0:
                 logging.info("Playwright browsers installed successfully")
             else:
-                logging.error(f"Failed to install Playwright browsers: {result.stderr}")
+                logging.error(f"Failed to install Playwright browsers: {install_result.stderr}")
+            
+            # Install system dependencies
+            logging.info("Installing Playwright system dependencies...")
+            deps_result = subprocess.run(
+                [sys.executable, "-m", "playwright", "install-deps", "chromium"],
+                capture_output=True,
+                text=True,
+                timeout=300
+            )
+            if deps_result.returncode == 0:
+                logging.info("Playwright system dependencies installed successfully")
+            else:
+                logging.warning(f"Failed to install Playwright system dependencies: {deps_result.stderr}")
+                logging.warning("Browser operations may fail without system dependencies")
         else:
             logging.info("Playwright browsers already installed")
+            # Still try to install deps in case they're missing
+            logging.info("Checking Playwright system dependencies...")
+            deps_result = subprocess.run(
+                [sys.executable, "-m", "playwright", "install-deps", "chromium"],
+                capture_output=True,
+                text=True,
+                timeout=300
+            )
+            if deps_result.returncode == 0:
+                logging.info("Playwright system dependencies verified")
+            else:
+                logging.warning(f"System dependencies check failed: {deps_result.stderr}")
     except Exception as e:
         logging.warning(f"Could not verify/install Playwright browsers: {e}")
         logging.warning("The app will continue, but browser operations may fail")

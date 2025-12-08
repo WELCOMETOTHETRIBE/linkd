@@ -21,7 +21,21 @@ async def get_page(browser_name: str | None = None, headless: bool = True, cooki
     """
     browser_name = browser_name or settings.BROWSER
     async with async_playwright() as p:
-        browser = await getattr(p, browser_name).launch(headless=headless)
+        try:
+            browser = await getattr(p, browser_name).launch(headless=headless)
+        except Exception as e:
+            error_msg = str(e)
+            if "missing dependencies" in error_msg.lower() or "install-deps" in error_msg.lower():
+                logger.error(f"Playwright browser launch failed due to missing system dependencies: {e}")
+                logger.error("This usually happens on Railway. The build process should install dependencies automatically.")
+                logger.error("If this persists, check Railway build logs to ensure 'playwright install-deps chromium' ran successfully.")
+                raise Exception(
+                    f"Playwright browser launch failed: Missing system dependencies. "
+                    f"Please check Railway build logs. Error: {error_msg}"
+                ) from e
+            else:
+                # Re-raise other errors as-is
+                raise
         
         # Create context with proper settings for LinkedIn
         context = await browser.new_context(

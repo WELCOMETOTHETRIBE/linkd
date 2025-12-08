@@ -72,12 +72,26 @@ async def start_linkedin_connection(request: Request, background_tasks: Backgrou
         logger.info(f"Using existing session_id: {session_id}")
     
     # Check if credentials are available
-    if not settings.INTERNAL_SITE_USERNAME or not settings.INTERNAL_SITE_PASSWORD:
+    has_username = bool(settings.INTERNAL_SITE_USERNAME)
+    has_password = bool(settings.INTERNAL_SITE_PASSWORD)
+    
+    logger.info(f"Credential check - Username set: {has_username}, Password set: {has_password}")
+    
+    if not has_username or not has_password:
+        error_msg = "LinkedIn credentials not configured. "
+        if not has_username and not has_password:
+            error_msg += "Please set both INTERNAL_SITE_USERNAME and INTERNAL_SITE_PASSWORD in Railway environment variables."
+        elif not has_username:
+            error_msg += "Please set INTERNAL_SITE_USERNAME in Railway environment variables."
+        else:
+            error_msg += "Please set INTERNAL_SITE_PASSWORD in Railway environment variables."
+        
+        logger.warning(f"LinkedIn connection attempt failed: {error_msg}")
         return JSONResponse(
             status_code=400,
             content={
                 "success": False,
-                "error": "LinkedIn credentials not configured. Please set INTERNAL_SITE_USERNAME and INTERNAL_SITE_PASSWORD in Railway environment variables."
+                "error": error_msg
             }
         )
     
