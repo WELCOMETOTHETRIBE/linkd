@@ -37,9 +37,38 @@ app.include_router(linkedin_auth_routes.router)
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize database on startup"""
+    """Initialize database and ensure Playwright browsers are installed"""
     init_db()
     logging.info("Database initialized")
+    
+    # Ensure Playwright browsers are installed (required for Railway)
+    try:
+        import subprocess
+        import sys
+        from pathlib import Path
+        
+        # Check if Chromium is installed
+        playwright_cache = Path.home() / ".cache" / "ms-playwright"
+        chromium_path = playwright_cache / "chromium-1091" / "chrome-linux" / "chrome"
+        
+        if not chromium_path.exists():
+            logging.info("Playwright browsers not found. Installing Chromium...")
+            result = subprocess.run(
+                [sys.executable, "-m", "playwright", "install", "chromium"],
+                capture_output=True,
+                text=True,
+                timeout=300  # 5 minute timeout
+            )
+            if result.returncode == 0:
+                logging.info("Playwright browsers installed successfully")
+            else:
+                logging.error(f"Failed to install Playwright browsers: {result.stderr}")
+        else:
+            logging.info("Playwright browsers already installed")
+    except Exception as e:
+        logging.warning(f"Could not verify/install Playwright browsers: {e}")
+        logging.warning("The app will continue, but browser operations may fail")
+    
     logging.info(f"Application starting on port 8000")
 
 
