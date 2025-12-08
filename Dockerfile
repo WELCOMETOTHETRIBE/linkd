@@ -1,14 +1,21 @@
-# Use Playwright's official Python image which includes all browser dependencies
-FROM mcr.microsoft.com/playwright/python:v1.40.0-noble
+# Use Python 3.11 base image
+FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install Python dependencies
+# Install system dependencies required by Playwright
+RUN apt-get update && apt-get install -y \
+    wget \
+    gnupg \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies first
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Install Playwright browsers (they should already be installed in the base image, but ensure they're there)
-RUN playwright install chromium
+# Install Playwright browsers with system dependencies
+RUN playwright install --with-deps chromium
 
 # Copy application code
 COPY . .
