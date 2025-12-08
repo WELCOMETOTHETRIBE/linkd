@@ -15,23 +15,38 @@ templates = Jinja2Templates(directory="app/web/templates")
 # Initialize OAuth
 oauth = OAuth()
 
-# Register Google OAuth
-if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
-    try:
-        oauth.register(
-            name='google',
-            client_id=settings.GOOGLE_CLIENT_ID,
-            client_secret=settings.GOOGLE_CLIENT_SECRET,
-            server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
-            client_kwargs={
-                'scope': 'openid email profile'
-            }
-        )
-        logger.info("Google OAuth registered successfully")
-    except Exception as e:
-        logger.error(f"Failed to register Google OAuth: {e}")
-else:
-    logger.warning(f"Google OAuth not configured - GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}, GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
+def register_google_oauth():
+    """Register Google OAuth - call this dynamically to handle environment variable changes"""
+    if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
+        try:
+            # Check if already registered
+            if hasattr(oauth, '_clients') and 'google' in oauth._clients:
+                logger.info("Google OAuth already registered")
+                return True
+            
+            oauth.register(
+                name='google',
+                client_id=settings.GOOGLE_CLIENT_ID,
+                client_secret=settings.GOOGLE_CLIENT_SECRET,
+                server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
+                client_kwargs={
+                    'scope': 'openid email profile'
+                }
+            )
+            logger.info("Google OAuth registered successfully")
+            logger.info(f"  Client ID: {settings.GOOGLE_CLIENT_ID[:30]}...")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to register Google OAuth: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return False
+    else:
+        logger.warning(f"Google OAuth not configured - GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}, GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
+        return False
+
+# Try to register on module load
+_google_oauth_registered = register_google_oauth()
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -40,6 +55,9 @@ async def login_page(request: Request):
     # If already logged in, redirect to home
     if request.session.get("user"):
         return RedirectResponse(url="/", status_code=303)
+    
+    # Try to register OAuth dynamically (in case env vars were added after startup)
+    register_google_oauth()
     
     error = request.query_params.get("error")
     google_enabled = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
@@ -50,6 +68,7 @@ async def login_page(request: Request):
     logger.info(f"  GOOGLE_CLIENT_SECRET set: {bool(settings.GOOGLE_CLIENT_SECRET)}")
     if settings.GOOGLE_CLIENT_ID:
         logger.info(f"  GOOGLE_CLIENT_ID preview: {settings.GOOGLE_CLIENT_ID[:20]}...")
+    logger.info(f"  BASE_URL: {settings.BASE_URL}")
     
     return templates.TemplateResponse("login.html", {
         "request": request,
@@ -75,7 +94,8 @@ async def google_auth_status():
 @router.get("/auth/google")
 async def google_login(request: Request):
     """Initiate Google OAuth login"""
-    if not settings.GOOGLE_CLIENT_ID or not settings.GOOGLE_CLIENT_SECRET:
+    # Try to register OAuth if not already registered (handles dynamic env var changes)
+    if not register_google_oauth():
         logger.error("Google OAuth not configured - missing credentials")
         logger.error(f"  GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}")
         logger.error(f"  GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
@@ -98,15 +118,25 @@ async def google_login(request: Request):
     logger.info(f"  Using redirect_uri: {redirect_uri}")
     
     try:
+        # Ensure OAuth is registered before using it
+        if not hasattr(oauth, 'google') or 'google' not in oauth._clients:
+            register_google_oauth()
+        
         redirect_response = await oauth.google.authorize_redirect(request, redirect_uri)
         logger.info(f"OAuth redirect response created, redirecting to Google...")
         return redirect_response
+    except AttributeError as e:
+        logger.error(f"OAuth not registered: {e}")
+        return RedirectResponse(
+            url=f"/login?error=oauth_not_registered",
+            status_code=303
+        )
     except Exception as e:
         logger.error(f"Error initiating Google OAuth: {e}")
         import traceback
         logger.error(traceback.format_exc())
         return RedirectResponse(
-            url=f"/login?error=oauth_init_failed",
+            url=f"/login?error=oauth_init_failed&details={str(e)[:100]}",
             status_code=303
         )
 

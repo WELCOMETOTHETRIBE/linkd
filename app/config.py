@@ -46,6 +46,19 @@ try:
     elif custom_base_url:
         settings.BASE_URL = custom_base_url
     
+    # Log OAuth configuration status
+    import logging
+    logger = logging.getLogger(__name__)
+    if settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET:
+        logger.info(f"✓ Google OAuth credentials detected - Client ID: {settings.GOOGLE_CLIENT_ID[:30]}...")
+        logger.info(f"  BASE_URL: {settings.BASE_URL}")
+    else:
+        logger.info(f"⚠ Google OAuth not configured - GOOGLE_CLIENT_ID: {bool(settings.GOOGLE_CLIENT_ID)}, GOOGLE_CLIENT_SECRET: {bool(settings.GOOGLE_CLIENT_SECRET)}")
+        if not settings.GOOGLE_CLIENT_ID:
+            logger.info("  → Set GOOGLE_CLIENT_ID in Railway environment variables")
+        if not settings.GOOGLE_CLIENT_SECRET:
+            logger.info("  → Set GOOGLE_CLIENT_SECRET in Railway environment variables")
+    
     # Ensure directories exist
     Path(settings.DOWNLOAD_DIR).mkdir(parents=True, exist_ok=True)
     Path(settings.HTML_ARCHIVE_DIR).mkdir(parents=True, exist_ok=True)
