@@ -4,7 +4,7 @@ sqlmodel==0.0.14
 playwright==1.40.0
 python-dotenv==1.0.0
 beautifulsoup4==4.12.2
-# weasyprint==60.2  # Commented out - requires system libraries (gobject, pango) not available on Railway
+# weasyprint removed - requires system libraries (gobject, pango) not available on Railway
 # Use Playwright PDF generation instead (save_page_as_pdf)
 pydantic==2.5.0
 pydantic-settings==2.1.0
